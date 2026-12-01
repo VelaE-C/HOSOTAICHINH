@@ -276,6 +276,11 @@ export async function render(container, user) {
 
   // Hạng mục cho xuống 2 dòng rồi mới cắt — bản cũ ép 1 dòng nên tên hạng mục
   // nào cũng cụt, phải rê chuột mới đọc được.
+  // ⚠️ PHẢI đặt chuỗi này trên một <div> BÊN TRONG <td>, TUYỆT ĐỐI không đặt
+  //   thẳng lên <td>. display:-webkit-box ghi đè display:table-cell, ô mất tư
+  //   cách ô bảng nên không còn cao bằng hàng -> border-bottom của riêng ô đó
+  //   vẽ ở đáy nội dung, cao hơn đường kẻ của các ô khác ~10px. Trên màn hình
+  //   thật thấy rõ: đường kẻ ngang bị gãy/lệch đúng ở cột Hạng mục.
   const CLAMP2 =
     'white-space:normal;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden';
   // Ô "Kỳ hóa đơn": THÁNG in đậm (đơn vị báo cáo cho BGĐ) + ngày ký nhỏ bên dưới.
@@ -322,7 +327,7 @@ export async function render(container, user) {
       <td style="white-space:nowrap">${o1}</td>
       <td class="mono" style="font-weight:700">${r.claim_no}</td>
       <td class="mono">${fmtPeriod(r.period_month)}</td>
-      <td style="color:var(--gray6);${CLAMP2}" title="${esc(r.scope_summary)}">${esc(r.scope_summary || '—')}</td>
+      <td style="color:var(--gray6)" title="${esc(r.scope_summary)}"><div style="${CLAMP2}">${esc(r.scope_summary || '—')}</div></td>
       <td class="mono" style="text-align:right;color:var(--gray6)">${tran > 0 ? fmt(tran) : '—'}</td>
       <td class="mono" style="text-align:right;font-weight:700">${fmt(c.B2)}</td>
       <td class="mono" style="text-align:right;color:var(--gray6)">${fmt(k.B1)}</td>
@@ -355,7 +360,7 @@ export async function render(container, user) {
       <td style="white-space:nowrap">${o1}</td>
       <td class="mono" style="font-weight:700">${latest.claim_no}</td>
       <td class="mono">${fmtPeriod(latest.period_month)}</td>
-      <td style="color:var(--gray6);${CLAMP2}" title="${esc(latest.scope_summary)}">${esc(latest.scope_summary || '—')}</td>
+      <td style="color:var(--gray6)" title="${esc(latest.scope_summary)}"><div style="${CLAMP2}">${esc(latest.scope_summary || '—')}</div></td>
       <td class="mono" style="text-align:right;color:var(--gray6)">${tran > 0 ? fmt(tran) : '—'}</td>
       <td class="mono" style="text-align:right;font-weight:700">${fmt(c.B2)}</td>
       <td class="mono" style="text-align:right;color:var(--gray6)">${fmt(k.B1)}</td>
