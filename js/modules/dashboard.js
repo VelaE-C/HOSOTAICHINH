@@ -1,6 +1,6 @@
-// ============================================================
+  // ============================================================
 // dashboard.js — Tổng quan: 3 ô số · biểu đồ Doanh thu–Chi phí theo dự án ·
-// Cam kết theo loại hợp đồng · Dự án đang âm. Dữ liệu lấy thật từ Supabase,
+// Dự án đang âm. Dữ liệu lấy thật từ Supabase,
 // RLS tự lọc theo vai trò nên module này không tự kiểm tra quyền.
 //
 // ⚠️ HAI CỘT LẤY NGƯỢC NHAU — CỐ Ý, ĐỪNG 'SỬA CHO ĐỒNG BỘ':
@@ -255,42 +255,9 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
            style="max-width:${CH.W}px;display:block">${gridSvg}${barsSvg}</svg>
     </div>`;
 
-  // ---- Cam kết theo loại hợp đồng -------------------------------------------
-  // Giá trị hợp đồng ĐÃ KÝ với các đơn vị, không phải tiền đã chi.
-  const scopeIds = new Set(summaryProjects.map((p) => p.id));
-  const camKet = {};
-  (contracts || []).forEach((c) => {
-    if (c.status === 'cancelled') return;
-    if (!scopeIds.has(c.project_id)) return;
-    const k = c.contract_type || '(chưa phân loại)';
-    camKet[k] = (camKet[k] || 0) + Number(c.value || 0);
-  });
-  let camKetList = Object.entries(camKet).sort((a, b) => b[1] - a[1]);
-  // Quá 5 loại thì gộp đuôi lại — bảng xếp hạng dài không ai đọc tới dòng thứ 7
-  if (camKetList.length > 5) {
-    const khac = camKetList.slice(4).reduce((s, x) => s + x[1], 0);
-    camKetList = [...camKetList.slice(0, 4), ['Các loại khác', khac]];
-  }
-  const camKetTong = camKetList.reduce((s, x) => s + x[1], 0);
-  const camKetMax = Math.max(1, ...camKetList.map((x) => x[1]));
-  const camKetHtml = camKetList.length
-    ? `<div class="card" style="margin-bottom:16px">
-        <div class="card-title" style="margin:0">Cam kết theo loại hợp đồng</div>
-        <div class="card-sub">Giá trị hợp đồng đã ký với các đơn vị · tổng ${tyVnd(camKetTong)} tỷ</div>
-        <div style="margin-top:12px">
-          ${camKetList.map(([ten, v]) => `
-            <div style="margin-bottom:13px">
-              <div style="font-size:12.5px;color:var(--gray6);margin-bottom:5px">${esc(ten)}</div>
-              <div style="display:flex;align-items:center;gap:9px">
-                <div style="height:15px;border-radius:4px;background:#2a78d6;width:${Math.max(2, (v / camKetMax) * 100)}%;max-width:100%"></div>
-                <div style="font-size:12.5px;font-weight:700;white-space:nowrap">${tyVnd(v)} tỷ</div>
-              </div>
-            </div>`).join('')}
-        </div>
-      </div>`
-    : '';
-
       // Khối 'Việc đang chờ xử lý' đã bỏ 20/11 — đã tra được ở tab Duyệt hồ sơ / Hồ sơ của tôi.
+      // Khối 'Cam kết theo loại hợp đồng' đã bỏ 01/12 — gộp giá trị hợp đồng theo
+      // loại (Đội thi công / Thầu phụ / NCC...) không nói lên điều gì để ra quyết định.
 
   // ---- Dự án đang âm ---------------------------------------------------------
   const amHtml = amRows.length
@@ -322,10 +289,10 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
     '<div id="dashCompact">' +
     tilesHtml +
     (IS_MOBILE
-      ? chartHtml + camKetHtml + amHtml
+      ? chartHtml + amHtml
       : `<div style="display:grid;grid-template-columns:minmax(0,2.2fr) minmax(300px,1fr);gap:16px;align-items:start">
            <div>${chartHtml}</div>
-           <div>${camKetHtml}${amHtml}</div>
+           <div>${amHtml}</div>
          </div>`) +
     '</div>';
 }
