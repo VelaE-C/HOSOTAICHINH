@@ -1,4 +1,4 @@
-  // ============================================================
+// ============================================================
 // dashboard.js — Tổng quan: 3 ô số · biểu đồ Doanh thu–Chi phí theo dự án ·
 // Dự án đang âm. Dữ liệu lấy thật từ Supabase,
 // RLS tự lọc theo vai trò nên module này không tự kiểm tra quyền.
@@ -31,10 +31,12 @@ export async function render(container, user) {
       supabase.from('contracts').select('id, doc_number, value, value_adjustment, status, contract_type, parent_contract_id, project_id, origin_department, partners(name), projects(code, name)'),
           // ⚠️ KHÔNG lấy val_e..val_h — chốt 20/11: chi phí CHỈ tính theo sản lượng (val_d).
           //   Lấy về mà không dùng chỉ khiến người đọc sau tưởng công thức vẫn cộng mấy ô đó.
-      supabase.from('bills').select('id, doc_number, contract_id, project_id, partner_id, period_no, status, val_d, vat_rate'),
+          //   created_at: mốc xếp chi phí vào tháng nào cho biểu đồ theo tháng
+      supabase.from('bills').select('id, doc_number, contract_id, project_id, partner_id, period_no, status, val_d, vat_rate, created_at'),
       supabase.from('project_role_assignments').select('role_type, project_id, projects(code)').eq('user_id', user.id).is('effective_to', null),
       // contract_amount + vo_amount: nguồn cột "Giá trị HĐ"
-      supabase.from('owner_progress_claims').select('project_id, package, claim_no, amount_before_vat, contract_amount, vo_amount, confirmed_date'),
+      // period_month: kỳ khối lượng — mốc xếp doanh thu vào tháng nào
+      supabase.from('owner_progress_claims').select('project_id, package, claim_no, amount_before_vat, contract_amount, vo_amount, confirmed_date, period_month'),
     ]);
 
 
@@ -149,9 +151,9 @@ export async function render(container, user) {
   const TILES = [
     { k: IS_MOBILE ? 'Giá trị HĐ' : 'Giá trị hợp đồng đã ký với CĐT', v: tyVnd(tGiaTriHD), color: '',
       f: IS_MOBILE ? '' : `${fmt(tGiaTriHD)} đ` },
-    { k: IS_MOBILE ? 'Doanh thu' : 'Doanh thu — CĐT đã xác nhận', v: tyVnd(tDoanhThu), color: '#2a78d6',
+    { k: IS_MOBILE ? 'Doanh thu' : 'Doanh thu — CĐT đã xác nhận', v: tyVnd(tDoanhThu), color: '#1b7f3b',
       f: tGiaTriHD ? `đạt ${pct1((tDoanhThu / tGiaTriHD) * 100)}%${IS_MOBILE ? ' HĐ' : ' giá trị hợp đồng'}` : 'chưa có giá trị HĐ' },
-    { k: IS_MOBILE ? 'Chi phí' : 'Chi phí — tổng bill các đơn vị', v: tyVnd(tChiPhi), color: '#eb6834',
+    { k: IS_MOBILE ? 'Chi phí' : 'Chi phí — tổng bill các đơn vị', v: tyVnd(tChiPhi), color: '#e5484d',
       f: tDoanhThu ? `bằng ${pct1((tChiPhi / tDoanhThu) * 100)}%${IS_MOBILE ? ' DT' : ' doanh thu'}` : '—' },
   ];
   const tilesHtml = `
@@ -164,7 +166,11 @@ export async function render(container, user) {
     </div>`;
 
       // ---- Biểu đồ Doanh thu vs Chi phí ----
-      // Xanh #2a78d6 / cam #eb6834: người mù màu vẫn phân biệt (ΔE 24,7).
+      // Xanh lá #1b7f3b (doanh thu) / đỏ #e5484d (chi phí) — đổi 07/12 theo yêu cầu.
+      // ⚠️ Đỏ–xanh lá là cặp màu người mù màu đỏ-lục khó phân biệt nhất. Nên CỐ Ý
+      //   chọn xanh lá ĐẬM và đỏ SÁNG: lệch nhau về độ sáng, in đen trắng hoặc mắt
+      //   mù màu vẫn tách được thanh trên với thanh dưới. Đừng đổi thành xanh lá
+      //   sáng hoặc đỏ sẫm — hai thanh sẽ thành một mảng xám như nhau.
       // ⚠️ Số nằm ngay sau mỗi thanh nên BAR_W phải chừa chỗ: thanh dài nhất + nhãn
       //   vẫn chưa chạm cột chênh lệch. Sửa BAR_W mà quên dời LAB_X là chữ đè nhau.
   const chartRows = [...summaryRows].sort((a, b) => b.chenhLech - a.chenhLech);
@@ -221,9 +227,9 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
       <text x="${CH.W}" y="${y}" text-anchor="end" font-size="12.5" font-weight="700" fill="${col}">${chenh}</text>
       <text x="0" y="${y + 13}" font-size="10" fill="var(--gray4)">${hd}</text>
       <text x="${CH.W}" y="${y + 13}" text-anchor="end" font-size="10" fill="var(--gray4)">${pctTxt}</text>
-      <rect x="0" y="${y + 19}" width="${wDt}" height="${CH.BAR_H}" rx="3" fill="#2a78d6"/>
+      <rect x="0" y="${y + 19}" width="${wDt}" height="${CH.BAR_H}" rx="3" fill="#1b7f3b"/>
       <text x="${wDt + 6}" y="${y + 29}" font-size="10.5" font-weight="600" fill="var(--gray7)">${tyVnd2(r.doanhThu)}</text>
-      <rect x="0" y="${y + 19 + CH.BAR_H + 2}" width="${wSl}" height="${CH.BAR_H}" rx="3" fill="#eb6834"/>
+      <rect x="0" y="${y + 19 + CH.BAR_H + 2}" width="${wSl}" height="${CH.BAR_H}" rx="3" fill="#e5484d"/>
       <text x="${wSl + 6}" y="${y + 29 + CH.BAR_H + 2}" font-size="10.5" font-weight="600" fill="var(--gray7)">${tyVnd2(r.chiPhi)}</text>
     </g>`;
     }
@@ -231,9 +237,9 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
       <rect x="0" y="${y - 10}" width="${CH.W}" height="${CH.ROW - 6}" fill="transparent"/>
       <text x="250" y="${y + 12}" text-anchor="end" font-size="13.5" font-weight="700" fill="var(--gray7)">${esc(r.p.code)}</text>
       <text x="250" y="${y + 27}" text-anchor="end" font-size="10.5" fill="var(--gray4)">${hd}</text>
-      <rect x="${CH.BAR_X}" y="${y}" width="${wDt}" height="${CH.BAR_H}" rx="4" fill="#2a78d6"/>
+      <rect x="${CH.BAR_X}" y="${y}" width="${wDt}" height="${CH.BAR_H}" rx="4" fill="#1b7f3b"/>
       <text x="${CH.BAR_X + wDt + 7}" y="${y + 12}" font-size="11.5" font-weight="600" fill="var(--gray7)">${tyVnd(r.doanhThu)}</text>
-      <rect x="${CH.BAR_X}" y="${y + CH.BAR_H + 2}" width="${wSl}" height="${CH.BAR_H}" rx="4" fill="#eb6834"/>
+      <rect x="${CH.BAR_X}" y="${y + CH.BAR_H + 2}" width="${wSl}" height="${CH.BAR_H}" rx="4" fill="#e5484d"/>
       <text x="${CH.BAR_X + wSl + 7}" y="${y + CH.BAR_H + 14}" font-size="11.5" font-weight="600" fill="var(--gray7)">${tyVnd(r.chiPhi)}</text>
       <text x="${LAB_X}" y="${y + 13}" font-size="14" font-weight="700" fill="${col}">${chenh}</text>
       <text x="${LAB_X}" y="${y + 29}" font-size="11" fill="var(--gray4)">${r.thuPct == null ? 'chưa có giá trị HĐ' : `đạt ${pctInt(r.thuPct)}% giá trị HĐ`}</text>
@@ -245,8 +251,8 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
       <div class="card-title" style="margin:0">Doanh thu và chi phí theo dự án</div>
       <div class="card-sub">Xếp theo chênh lệch từ cao xuống thấp · đơn vị: tỷ đồng</div>
       <div style="display:flex;gap:${IS_MOBILE ? 12 : 18}px;margin:10px 0 2px;font-size:${IS_MOBILE ? 11.5 : 13}px;color:var(--gray6);flex-wrap:wrap">
-        <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#2a78d6;margin-right:6px"></span>Doanh thu${IS_MOBILE ? '' : ' (CĐT xác nhận)'}</span>
-        <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#eb6834;margin-right:6px"></span>Chi phí${IS_MOBILE ? '' : ' (tổng bill các đơn vị)'}</span>
+        <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#1b7f3b;margin-right:6px"></span>Doanh thu${IS_MOBILE ? '' : ' (CĐT xác nhận)'}</span>
+        <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#e5484d;margin-right:6px"></span>Chi phí${IS_MOBILE ? '' : ' (tổng bill các đơn vị)'}</span>
       </div>
       <!-- ⚠️ height cứng + max-width = CH.W + xMinYMin: ba thứ đi liền nhau, bỏ một
            là svg tự phóng theo container và chữ to vống (lỗi màn gập 20/11). -->
@@ -254,6 +260,219 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
            preserveAspectRatio="xMinYMin meet"
            style="max-width:${CH.W}px;display:block">${gridSvg}${barsSvg}</svg>
     </div>`;
+
+      // ============================================================
+      // ---- Biểu đồ DOANH THU – CHI PHÍ THEO THÁNG (thêm 07/12/2026) --------
+      //
+      // HAI VẾ LẤY HAI MỐC NGÀY KHÁC NHAU — CỐ Ý, cùng nghĩa "tháng công việc
+      // phát sinh" chứ không phải tháng tiền ra vào:
+      //   · DOANH THU -> period_month của phiếu claim (KỲ KHỐI LƯỢNG).
+      //     KHÔNG dùng confirmed_date: đó là ngày xuất hóa đơn, lệch 1-2 tháng
+      //     so với tháng làm ra khối lượng.
+      //   · CHI PHÍ   -> created_at của bill (NGÀY LẬP HỒ SƠ). BCH lập bill ngay
+      //     sau khi nghiệm thu khối lượng trong tháng nên đây là mốc gần tháng
+      //     phát sinh nhất, và 100% bill đều có.
+      //     KHÔNG dùng completed_at (ngày duyệt xong): độ trễ duyệt 6-70 ngày
+      //     đẩy bill tháng 10 sang tháng 11-12, nhìn biểu đồ ra kết luận ngược.
+      //     KHÔNG dùng signed_date (chỉ 37% bill có) và budget_forecast_month
+      //     (trống 100%) — đã soi dữ liệu ngày 07/12.
+      //
+      // ⚠️ val_d LÀ LŨY KẾ TỪ ĐẦU HỢP ĐỒNG. Cộng thẳng val_d theo tháng là đếm
+      //   lại toàn bộ công việc cũ ở MỌI tháng, số phồng lên gấp nhiều lần. Phải
+      //   lấy HIỆU với đợt liền trước trong cùng chuỗi. Cộng các tháng theo cách
+      //   này ra đúng tổng ở ô 'Chi phí' trên cùng (đối chiếu 07/12: 122,84 tỷ).
+      //
+      // ⚠️ Chuỗi gom y hệt phần tính chi phí ở trên (hợp đồng, hoặc dự án+đối tác
+      //   khi chưa gắn hợp đồng). Sửa một chỗ mà quên chỗ kia là hai con số trên
+      //   cùng một trang đá nhau.
+      // ============================================================
+      // Trước 08/2026 chỉ có 165 bill chốt sổ kế toán mà chưa có claim đối ứng —
+      // vẽ vào thì 4 tháng đầu chỉ có cột đỏ, người đọc tưởng lỗ nặng.
+  const THANG_BAT_DAU = '2026-08';
+  const ymThang = (d) => (d ? String(d).slice(0, 7) : '');
+
+      // ⚠️ GOM CHUỖI PHẢI LỌC DỰ ÁN TRƯỚC KHI LẤY HIỆU. Lọc sau khi đã tính hiệu
+      //   thì đợt đầu tiên còn lại của dự án sẽ bị tính nguyên cả phần lũy kế của
+      //   các đợt đã bị loại — số phồng lên. Chuỗi không bao giờ nằm vắt qua 2 dự án
+      //   nên lọc trước là an toàn.
+  function cpTheoThangCua(duAn) {
+    const chuoiBill = {};
+    validBills.filter((b) => duAn === 'ALL' || b.project_id === duAn).forEach((b) => {
+      const k = b.contract_id || `np:${b.project_id}|${b.partner_id}`;
+      (chuoiBill[k] ||= []).push(b);
+    });
+    const ra = {};
+    Object.values(chuoiBill).forEach((ds) => {
+      ds.sort((x, y2) => Number(x.period_no || 0) - Number(y2.period_no || 0));
+      let luyKeTruoc = 0;
+      ds.forEach((b) => {
+        const luyKeNay = Math.round(Number(b.val_d || 0) / (1 + (Number(b.vat_rate ?? 8) || 0) / 100));
+        const tangThem = luyKeNay - luyKeTruoc;
+        luyKeTruoc = luyKeNay;
+        const k = ymThang(b.created_at);
+        if (k) ra[k] = (ra[k] || 0) + tangThem;
+      });
+    });
+    return ra;
+  }
+  function dtTheoThangCua(duAn) {
+    const ra = {};
+    (claims || []).filter((r) => duAn === 'ALL' || r.project_id === duAn).forEach((r) => {
+      const k = ymThang(r.period_month);
+      if (k) ra[k] = (ra[k] || 0) + Number(r.amount_before_vat || 0);
+    });
+    return ra;
+  }
+
+      // ⚠️ VẼ LẠI ĐƯỢC NHIỀU LẦN: đổi bộ lọc dự án là gọi lại hàm này rồi thay ruột
+      //   thẻ #bodyThang, KHÔNG gọi lại render() — gọi render() sẽ tải lại toàn bộ
+      //   dữ liệu từ Supabase chỉ để đổi một biểu đồ.
+  function veBieuDoThang(duAn) {
+    const dtT = dtTheoThangCua(duAn);
+    const cpT = cpTheoThangCua(duAn);
+        // Màn hẹp chỉ 6 tháng gần nhất: 12 nhóm cột trên 330px thì mỗi cột còn 4px.
+    const ds = [...new Set([...Object.keys(dtT), ...Object.keys(cpT)])]
+      .filter((k) => k >= THANG_BAT_DAU)
+      .sort()
+      .slice(IS_MOBILE ? -6 : -12);
+    if (!ds.length) return `<div class="empty-note" style="padding:26px 0">Dự án này chưa có doanh thu hay chi phí nào từ ${THANG_BAT_DAU.slice(5)}/${THANG_BAT_DAU.slice(0, 4)}.</div>`;
+
+        // ---- LŨY KẾ: cộng dồn từ THÁNG ĐẦU TIÊN CÓ DỮ LIỆU, kể cả các tháng nằm
+        //   trước mốc hiển thị. Nhờ vậy điểm cuối của đường khớp ĐÚNG hai ô Doanh
+        //   thu / Chi phí trên đầu trang. Nếu chỉ cộng trong phạm vi vẽ thì đường
+        //   kết thúc ở một con số không có ở đâu khác trên trang, lãnh đạo đối
+        //   chiếu không ra.
+    const dsAll = [...new Set([...Object.keys(dtT), ...Object.keys(cpT)])].sort();
+    const luyDt = {}, luyCp = {};
+    let congDt = 0, congCp = 0;
+    dsAll.forEach((k) => {
+      congDt += dtT[k] || 0; congCp += cpT[k] || 0;
+      luyDt[k] = congDt; luyCp[k] = congCp;
+    });
+
+        // ⚠️ HAI TRỤC DỌC, HAI THANG ĐO KHÁC NHAU — CỐ Ý.
+        //   Trái = số của riêng từng tháng (cột). Phải = lũy kế (đường).
+        //   Lũy kế lớn gấp hàng chục lần số tháng; ép chung một thang thì cột tháng
+        //   bẹp xuống thành vạch sát đáy, nhìn không ra gì.
+        //   => ĐỪNG so chiều cao cột với chiều cao đường, hai thứ khác thang đo.
+    const M = IS_MOBILE
+      ? { W: mobW, H: 226, L: 28, R: 30, T: 18, B: 44 }
+      : { W: 1060, H: 272, L: 44, R: 40, T: 26, B: 34 };
+    const plotW = M.W - M.L - M.R;
+    const plotH = M.H - M.T - M.B;
+    const maxTh = Math.max(1, ...ds.map((k) => Math.max(dtT[k] || 0, cpT[k] || 0)));
+    const maxLuy = Math.max(1, ...ds.map((k) => Math.max(luyDt[k] || 0, luyCp[k] || 0)));
+    const chiaBuoc = (m) => (m > 300e9 ? 100e9 : m > 150e9 ? 50e9 : m > 60e9 ? 20e9 : m > 30e9 ? 10e9 : m > 12e9 ? 5e9 : m > 4e9 ? 2e9 : 1e9);
+
+    let luoiTh = '';
+    for (let t = 0; t <= maxTh; t += chiaBuoc(maxTh)) {
+      const y = M.T + plotH - (t / maxTh) * plotH;
+      luoiTh += `<line x1="${M.L}" y1="${y}" x2="${M.W - M.R}" y2="${y}" stroke="var(--gray2)" stroke-width="1"/>
+        <text x="${M.L - 5}" y="${y + 3.5}" text-anchor="end" font-size="${IS_MOBILE ? 9 : 10.5}" fill="var(--gray4)">${t / 1e9}</text>`;
+    }
+        // Trục phải chỉ vạch ngắn, KHÔNG kẻ ngang hết khung — hai bộ đường kẻ ngang
+        // chồng nhau làm biểu đồ rối không đọc được.
+    for (let t = 0; t <= maxLuy; t += chiaBuoc(maxLuy)) {
+      const y = M.T + plotH - (t / maxLuy) * plotH;
+      luoiTh += `<line x1="${M.W - M.R}" y1="${y}" x2="${M.W - M.R + 4}" y2="${y}" stroke="var(--gray3)" stroke-width="1"/>
+        <text x="${M.W - M.R + 7}" y="${y + 3.5}" font-size="${IS_MOBILE ? 8.5 : 10}" fill="var(--gray5)">${t / 1e9}</text>`;
+    }
+
+    const nhomW = plotW / ds.length;
+    const thanhW = Math.max(5, Math.min(IS_MOBILE ? 15 : 30, nhomW * 0.34));
+    const tamX = (i) => M.L + nhomW * i + nhomW / 2;
+    const yLuy = (v) => M.T + plotH - (v / maxLuy) * plotH;
+
+        // Thanh + vùng rê chuột. Nhãn số và đường line vẽ RIÊNG ở dưới để nằm đè lên trên.
+    const thanhTh = ds.map((k, i) => {
+      const dt = dtT[k] || 0, cp = cpT[k] || 0, ch = dt - cp;
+      const cx = tamX(i);
+      const xDt = cx - thanhW - 1, xCp = cx + 1;
+      const hDt = dt > 0 ? Math.max(2, (dt / maxTh) * plotH) : 0;
+      const hCp = cp > 0 ? Math.max(2, (cp / maxTh) * plotH) : 0;
+      return `<g><title>Tháng ${k.slice(5)}/${k.slice(0, 4)}
+Doanh thu tháng: ${fmt(dt)} đ
+Chi phí tháng: ${fmt(cp)} đ
+Chênh lệch tháng: ${ch >= 0 ? '+' : '−'}${fmt(Math.abs(ch))} đ
+───────────
+Lũy kế doanh thu: ${fmt(luyDt[k] || 0)} đ
+Lũy kế chi phí: ${fmt(luyCp[k] || 0)} đ
+Lũy kế chênh lệch: ${(luyDt[k] || 0) - (luyCp[k] || 0) >= 0 ? '+' : '−'}${fmt(Math.abs((luyDt[k] || 0) - (luyCp[k] || 0)))} đ</title>
+        <rect x="${cx - nhomW / 2}" y="${M.T}" width="${nhomW}" height="${plotH}" fill="transparent"/>
+        <rect x="${xDt}" y="${M.T + plotH - hDt}" width="${thanhW}" height="${hDt}" rx="2" fill="#1b7f3b" opacity="0.88"/>
+        <rect x="${xCp}" y="${M.T + plotH - hCp}" width="${thanhW}" height="${hCp}" rx="2" fill="#e5484d" opacity="0.88"/>
+      </g>`;
+    }).join('');
+
+        // ---- ĐƯỜNG LŨY KẾ (thêm 07/12) ----
+        // Cột trả lời "tháng này làm được bao nhiêu", đường lũy kế trả lời "từ đầu
+        // tới giờ cộng lại được bao nhiêu, và khoảng cách thu – chi đang doãng ra
+        // hay khép lại". Hai đường càng tách xa nhau thì lãi lũy kế càng dày.
+        // Đường đọc theo TRỤC PHẢI. Tô đậm hơn thân cột một bậc để nổi lên trên,
+        // pointer-events:none để không chắn chuột khỏi vùng rê xem số.
+        // Nhãn số nằm đè lên đường line -> viền trắng mỏng quanh chữ cho dễ đọc.
+        // paint-order="stroke" bắt trình duyệt vẽ viền TRƯỚC rồi mới tô chữ, không
+        // có nó thì viền trắng đè lên chính nét chữ, chữ mảnh đi trông như bị mờ.
+    const VIEN = 'stroke="#fff" stroke-width="2.6" paint-order="stroke" stroke-linejoin="round"';
+    const diem = (lay) => ds.map((k, i) => `${tamX(i).toFixed(1)},${yLuy(lay(k)).toFixed(1)}`).join(' ');
+    const cham = (lay, mau) => ds.map((k, i) =>
+      `<circle cx="${tamX(i).toFixed(1)}" cy="${yLuy(lay(k)).toFixed(1)}" r="${IS_MOBILE ? 2.6 : 3.4}" fill="#fff" stroke="${mau}" stroke-width="${IS_MOBILE ? 1.6 : 2}"/>`).join('');
+    const layDt = (k) => luyDt[k] || 0, layCp = (k) => luyCp[k] || 0;
+        // Ghi số ngay tại điểm cuối hai đường: đó là con số lãnh đạo tìm — tổng
+        // doanh thu và tổng chi phí tới nay. Neo 'end' để chữ không lòi khỏi khung.
+    const kC = ds[ds.length - 1];
+    const lineTh = `<g style="pointer-events:none">
+      <polyline points="${diem(layDt)}" fill="none" stroke="#0f5c2a" stroke-width="${IS_MOBILE ? 1.8 : 2.4}" stroke-linejoin="round" stroke-linecap="round"/>
+      <polyline points="${diem(layCp)}" fill="none" stroke="#b3261e" stroke-width="${IS_MOBILE ? 1.8 : 2.4}" stroke-linejoin="round" stroke-linecap="round"/>
+      ${cham(layDt, '#0f5c2a')}${cham(layCp, '#b3261e')}
+      <text x="${tamX(ds.length - 1) - 5}" y="${yLuy(layDt(kC)) - 8}" text-anchor="end" font-size="${IS_MOBILE ? 9 : 11}" font-weight="700" fill="#0f5c2a" ${VIEN}>${tyVnd(layDt(kC))}</text>
+      <text x="${tamX(ds.length - 1) - 5}" y="${yLuy(layCp(kC)) + 15}" text-anchor="end" font-size="${IS_MOBILE ? 9 : 11}" font-weight="700" fill="#b3261e" ${VIEN}>${tyVnd(layCp(kC))}</text></g>`;
+
+        // Nhãn số: máy tính đặt TRÊN ĐẦU từng cột. Màn hẹp cột chỉ rộng ~15px nên
+        // hai số trên đầu sẽ đè nhau -> dồn xuống MỘT DÒNG dưới nhãn tháng, tô màu
+        // theo cột để biết số nào của ai. Bỏ hẳn số thì lãnh đạo đọc trên điện thoại
+        // chỉ đoán được chiều cao, không đọc được giá trị.
+    const nhanTh = ds.map((k, i) => {
+      const dt = dtT[k] || 0, cp = cpT[k] || 0;
+      const cx = tamX(i);
+      const xDt = cx - thanhW - 1, xCp = cx + 1;
+      const hDt = dt > 0 ? Math.max(2, (dt / maxTh) * plotH) : 0;
+      const hCp = cp > 0 ? Math.max(2, (cp / maxTh) * plotH) : 0;
+      return `<g style="pointer-events:none">
+        ${IS_MOBILE
+          ? `<text x="${cx}" y="${M.H - 10}" text-anchor="middle" font-size="9" font-weight="700">
+               <tspan fill="#1b7f3b">${tyVnd(dt)}</tspan><tspan fill="var(--gray4)"> · </tspan><tspan fill="#e5484d">${tyVnd(cp)}</tspan>
+             </text>`
+          : `<text x="${xDt + thanhW / 2}" y="${M.T + plotH - hDt - 8}" text-anchor="middle" font-size="10" font-weight="700" fill="#1b7f3b" ${VIEN}>${tyVnd(dt)}</text>
+        <text x="${xCp + thanhW / 2}" y="${M.T + plotH - hCp - 8}" text-anchor="middle" font-size="10" font-weight="700" fill="#e5484d" ${VIEN}>${tyVnd(cp)}</text>`}
+        <text x="${cx}" y="${M.H - (IS_MOBILE ? 24 : 11)}" text-anchor="middle" font-size="${IS_MOBILE ? 9.5 : 11.5}" fill="var(--gray6)">${k.slice(5)}/${k.slice(2, 4)}</text>
+      </g>`;
+    }).join('');
+
+    return `<svg viewBox="0 0 ${M.W} ${M.H}" width="100%" height="${M.H}"
+         preserveAspectRatio="xMinYMin meet"
+         style="max-width:${M.W}px;display:block">${luoiTh}${thanhTh}${lineTh}${nhanTh}</svg>`;
+  }
+
+      // Bộ lọc mặc định 'ALL' = toàn công ty. Danh sách dự án lấy từ summaryProjects
+      // nên người chỉ được giao vài dự án sẽ chỉ thấy đúng mấy dự án đó.
+  const chartThangHtml = `
+      <div class="card" style="margin-bottom:12px${IS_MOBILE ? ';padding:14px 12px' : ''}">
+        <div class="card-title" style="margin:0">Doanh thu và chi phí theo tháng</div>
+        <div class="card-sub">Cột = từng tháng (trục trái) · đường = lũy kế từ đầu (trục phải) · đơn vị: tỷ đồng</div>
+        <select class="btn btn-secondary" id="fDuAnThang"
+                style="margin:10px 0 2px;${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : 'min-width:300px'}">
+          <option value="ALL">Tất cả dự án</option>
+          ${summaryProjects.map((p) => `<option value="${p.id}">${esc(p.code)} — ${esc(p.name)}</option>`).join('')}
+        </select>
+        <div style="display:flex;gap:${IS_MOBILE ? 10 : 16}px;margin:10px 0 2px;font-size:${IS_MOBILE ? 11 : 12.5}px;color:var(--gray6);flex-wrap:wrap">
+          <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#1b7f3b;margin-right:5px"></span>Doanh thu tháng</span>
+          <span><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:#e5484d;margin-right:5px"></span>Chi phí tháng</span>
+          <span><span style="display:inline-block;width:16px;height:3px;border-radius:2px;background:#0f5c2a;margin-right:5px;vertical-align:middle"></span>Lũy kế doanh thu</span>
+          <span><span style="display:inline-block;width:16px;height:3px;border-radius:2px;background:#b3261e;margin-right:5px;vertical-align:middle"></span>Lũy kế chi phí</span>
+        </div>
+        <div id="bodyThang">${veBieuDoThang('ALL')}</div>
+      </div>`;
 
       // Khối 'Việc đang chờ xử lý' đã bỏ 20/11 — đã tra được ở tab Duyệt hồ sơ / Hồ sơ của tôi.
       // Khối 'Cam kết theo loại hợp đồng' đã bỏ 01/12 — gộp giá trị hợp đồng theo
@@ -289,10 +508,18 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
     '<div id="dashCompact">' +
     tilesHtml +
     (IS_MOBILE
-      ? chartHtml + amHtml
+      ? chartHtml + chartThangHtml + amHtml
       : `<div style="display:grid;grid-template-columns:minmax(0,2.2fr) minmax(300px,1fr);gap:16px;align-items:start">
-           <div>${chartHtml}</div>
+           <div>${chartHtml}${chartThangHtml}</div>
            <div>${amHtml}</div>
          </div>`) +
     '</div>';
+
+      // Đổi dự án -> vẽ lại RIÊNG ruột biểu đồ tháng. Không đụng tới phần còn lại
+      // của trang và không gọi lại Supabase.
+  const selThang = container.querySelector('#fDuAnThang');
+  selThang?.addEventListener('change', () => {
+    const body = container.querySelector('#bodyThang');
+    if (body) body.innerHTML = veBieuDoThang(selThang.value);
+  });
 }
