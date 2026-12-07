@@ -355,9 +355,13 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
         //   Lũy kế lớn gấp hàng chục lần số tháng; ép chung một thang thì cột tháng
         //   bẹp xuống thành vạch sát đáy, nhìn không ra gì.
         //   => ĐỪNG so chiều cao cột với chiều cao đường, hai thứ khác thang đo.
+        // Lề trái/phải chừa thêm ~14px so với bản cũ để nhét TÊN TRỤC dựng đứng.
+        // Dòng chú thích "cột = tháng, đường = lũy kế" trước đây nằm dưới tiêu đề,
+        // nay bỏ hẳn: đặt thẳng tên lên từng trục thì người đọc biết ngay cột nào
+        // đọc theo trục nào, khỏi phải nhớ.
     const M = IS_MOBILE
-      ? { W: mobW, H: 226, L: 28, R: 30, T: 18, B: 44 }
-      : { W: 1060, H: 272, L: 44, R: 40, T: 26, B: 34 };
+      ? { W: mobW, H: 226, L: 40, R: 42, T: 18, B: 44 }
+      : { W: 1060, H: 272, L: 58, R: 54, T: 26, B: 34 };
     const plotW = M.W - M.L - M.R;
     const plotH = M.H - M.T - M.B;
     const maxTh = Math.max(1, ...ds.map((k) => Math.max(dtT[k] || 0, cpT[k] || 0)));
@@ -377,6 +381,16 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
       luoiTh += `<line x1="${M.W - M.R}" y1="${y}" x2="${M.W - M.R + 4}" y2="${y}" stroke="var(--gray3)" stroke-width="1"/>
         <text x="${M.W - M.R + 7}" y="${y + 3.5}" font-size="${IS_MOBILE ? 8.5 : 10}" fill="var(--gray5)">${t / 1e9}</text>`;
     }
+
+        // TÊN TRỤC dựng đứng, tô đúng màu của thứ nó đo: trái màu cột, phải màu
+        // đường. Nhờ màu mà không cần đọc chữ cũng biết trục nào của ai.
+    const giuaY = M.T + plotH / 2;
+    const cTruc = IS_MOBILE ? 9 : 11;
+    luoiTh += `
+      <text transform="rotate(-90 ${cTruc} ${giuaY})" x="${cTruc}" y="${giuaY}" text-anchor="middle"
+            font-size="${IS_MOBILE ? 9 : 11}" font-weight="700" fill="var(--gray6)">Từng tháng (tỷ)</text>
+      <text transform="rotate(90 ${M.W - cTruc} ${giuaY})" x="${M.W - cTruc}" y="${giuaY}" text-anchor="middle"
+            font-size="${IS_MOBILE ? 9 : 11}" font-weight="700" fill="var(--gray6)">Lũy kế (tỷ)</text>`;
 
     const nhomW = plotW / ds.length;
     const thanhW = Math.max(5, Math.min(IS_MOBILE ? 15 : 30, nhomW * 0.34));
@@ -459,7 +473,6 @@ Lũy kế chênh lệch: ${(luyDt[k] || 0) - (luyCp[k] || 0) >= 0 ? '+' : '−'}
   const chartThangHtml = `
       <div class="card" style="margin-bottom:12px${IS_MOBILE ? ';padding:14px 12px' : ''}">
         <div class="card-title" style="margin:0">Doanh thu và chi phí theo tháng</div>
-        <div class="card-sub">Cột = từng tháng (trục trái) · đường = lũy kế từ đầu (trục phải) · đơn vị: tỷ đồng</div>
         <select class="btn btn-secondary" id="fDuAnThang"
                 style="margin:10px 0 2px;${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : 'min-width:300px'}">
           <option value="ALL">Tất cả dự án</option>
