@@ -135,6 +135,12 @@ function refreshContractSelect(modal, contracts, projectId, partnerId) {
 
 const BILL_STATUS_LABEL = { draft: 'nháp', pending: 'đang duyệt', rejected: 'bị từ chối', paid: 'đã thanh toán xong' };
 
+// Bill CHỐT SỐ DƯ (số hồ sơ bắt đầu bằng "CHOT/") — số nhập tay từ sổ kế toán bằng SQL
+// chuyển đổi dữ liệu, KHÔNG đi qua luồng phê duyệt. Luôn gắn nhãn để không ai nhầm là
+// số đã được duyệt như bill bình thường.
+const isChotBill = (b) => String(b?.doc_number || '').startsWith('CHOT/');
+const CHOT_TAG = '<span class="badge idle" style="background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;font-size:10.5px;margin-left:4px">✍️ Số nhập tay</span>';
+
 
 
 // Chưa chọn Hợp đồng — vì Hợp đồng giờ BẮT BUỘC, không còn "dò theo Dự án+Đối tác"
@@ -382,12 +388,12 @@ function renderBillRows(list, approversByBill, isBillOverdue) {
     .map((b) => {
       const { C, K } = calcBill(b);
       if (IS_MOBILE) {
-        return `<tr class="click" data-id="${b.id}"><td>${b.projects?.code || '—'}</td><td>${b.partners?.name || '—'} <span style="color:var(--gray4);font-size:11px">(Đợt ${b.period_no})</span></td><td class="mono">${fmt(K)}</td></tr>`;
+        return `<tr class="click" data-id="${b.id}"><td>${b.projects?.code || '—'}</td><td>${b.partners?.name || '—'} <span style="color:var(--gray4);font-size:11px">(Đợt ${b.period_no})</span>${isChotBill(b) ? CHOT_TAG : ''}</td><td class="mono">${fmt(K)}</td></tr>`;
       }
       const pct = C > 0 ? Math.round((Number(b.val_d) / C) * 100) : null;
       const approvers = approversByBill?.[b.id];
       const overdue = isBillOverdue?.(b);
-      return `<tr class="click" data-id="${b.id}"><td>${b.projects?.code || '—'}</td><td>${b.partners?.name || '—'}</td><td>Đợt ${b.period_no}</td>
+      return `<tr class="click" data-id="${b.id}"><td>${b.projects?.code || '—'}</td><td>${b.partners?.name || '—'}${isChotBill(b) ? CHOT_TAG : ''}</td><td>Đợt ${b.period_no}</td>
       <td class="mono">${fmt(C)}</td><td class="mono">${fmt(b.val_d)}</td><td class="mono">${fmt(K)}</td>
       <td><div style="font-weight:700;white-space:nowrap;color:${pct == null ? 'var(--gray4)' : budgetColor(pct)}">${pct == null ? '—' : pct + '%'}</div><div style="margin-top:2px">${statusBadge(b.status)}</div></td>
       <td style="font-size:12px;color:var(--gray6)">${approvers && approvers.length ? approvers.join(', ') : '—'}${overdue ? ' <span style="color:var(--red);font-weight:700">⚠️ Trễ</span>' : ''}</td></tr>`;
@@ -536,6 +542,7 @@ export async function openDetail(id, user, onClose) {
         <button class="panel-close" id="pClose">✕</button>
       </div></div>
     <div class="panel-body">
+      ${isChotBill(b) ? `<div class="warn-box">✍️ <div><b>Số nhập tay – chốt số dư từ sổ kế toán.</b> Bill này được nhập bằng SQL chuyển đổi dữ liệu, KHÔNG đi qua luồng phê duyệt của dự án. Số liệu có thể còn được điều chỉnh khi rà soát.</div></div>` : ''}
       ${b.contract_ceiling_flag ? `<div class="warn-box">⚠️ <div><b>Case 1 — Lũy kế thực hiện đã vượt giá trị hợp đồng.</b> Vẫn duyệt bình thường; cần bổ sung phụ lục hợp đồng để hợp thức hóa.</div></div>` : ''}
       <div class="kv">
         <div class="k">Gói thầu</div><div class="v" style="font-weight:600">${b.scope || '—'}</div>
@@ -566,7 +573,7 @@ export async function openDetail(id, user, onClose) {
       </div>
       <div class="card-title" style="font-size:12px;text-transform:uppercase;color:var(--gray5)">Hồ sơ đính kèm</div>
       <div class="card" id="attachArea"></div>
-      ${b.status !== 'draft' ? `<div class="card-title" style="font-size:12px;text-transform:uppercase;color:var(--gray5)">Luồng phê duyệt</div>${railHtml(assignments, b.current_step, preview)}
+      ${b.status !== 'draft' ? `<div class="card-title" style="font-size:12px;text-transform:uppercase;color:var(--gray5)">Luồng phê duyệt</div>${isChotBill(b) ? '<div style="font-size:12.5px;color:var(--gray6);padding:6px 0 14px">Không có luồng duyệt — số chốt nhập tay từ sổ kế toán.</div>' : railHtml(assignments, b.current_step, preview)}
       <div class="card-title" style="font-size:12px;text-transform:uppercase;color:var(--gray5);margin-top:20px">Lịch sử</div>${timelineHtml(logs, logAttachments)}`
       : `<div class="card-title" style="font-size:12px;text-transform:uppercase;color:var(--gray5)">Dự kiến luồng phê duyệt</div>${draftFlowHtml}`}
     </div>
