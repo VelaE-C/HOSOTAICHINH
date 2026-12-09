@@ -6,6 +6,7 @@ import { supabase } from '../core/config.js';
 import { toast, loading, fmtDate, pushModalHistory, popModalHistory } from '../core/utils.js';
 // ⭐ Nhập THẲNG bảng phân quyền tab từ shell.js — không chép lại, không bao giờ lệch.
 import { NAV, TAB_BY_ROLE, COMPANY_WIDE_ROLES } from '../core/shell.js';
+import { backupCardHtml, bindBackupCard } from './backupOneDrive.js';
 
 const ALL_ROLES = ['QS', 'CHT', 'GDDA', 'ChuyenVienPhongBan', 'TruongPhongChucNang', 'PhapChe_CV', 'PhapChe_TP', 'KeToan_Vien', 'KeToan_Truong', 'QLCPHD_CV', 'QLCPHD_TP', 'PTGD', 'TGD', 'Admin'];
 // Bất kỳ vai trò nào cũng có thể được chỉ đích danh theo dự án (trừ Admin — thuần kỹ thuật, không tham gia duyệt)
@@ -688,7 +689,8 @@ export async function render(container, user) {
       `<tr><td colspan="3" style="text-align:center;color:var(--gray4);padding:20px">Chưa có mã ngân sách nào</td></tr>`}
       </tbody></table>`}
       <div style="font-size:11px;color:var(--gray4);padding:8px 14px">Đây là danh mục MẪU dùng chung — khi tạo phiên bản ngân sách cho từng dự án, chỉ cần chọn đúng những mã liên quan tới dự án đó, không bắt buộc dùng hết.</div>
-    </div>`;
+    </div>
+    ${isAdmin ? backupCardHtml() : ''}`;
 
   // ---------- TAB 2: LUỒNG DUYỆT ----------
   const panelLuongDuyet = `
@@ -747,6 +749,8 @@ export async function render(container, user) {
 
   // Đổi tab = chỉ ẩn/hiện, KHÔNG gọi lại render — dữ liệu đã tải đủ cho cả 3 tab,
   // bấm qua lại không tốn thêm một lượt mạng nào.
+  if (isAdmin) bindBackupCard(container);
+
   container.querySelectorAll('.sub-tab').forEach((b) =>
     b.addEventListener('click', () => {
       ACTIVE_SUB = b.dataset.sub;
