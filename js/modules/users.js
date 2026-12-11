@@ -1495,6 +1495,32 @@ async function openUserDetail(id, currentUser, onClose) {
   const { data: u } = await supabase.from('users').select('*').eq('id', id).single();
   const { data: myRoles } = await supabase.from('user_roles').select('id, role_type, department').eq('user_id', id);
   const { data: departments } = await supabase.from('departments').select('name').order('name');
+  // ⭐ Phân công theo dự án của CHÍNH người này — để mở thẻ cá nhân ra là thấy ngay
+  //    họ đang giữ vị trí gì ở dự án nào, khỏi phải lục từng dự án.
+  //    Lấy CẢ phân công đã kết thúc để tra được lịch sử; cột Trạng thái phân biệt.
+  const { data: myProjRoles, error: praErr } = await supabase
+    .from('project_role_assignments')
+    .select('id, role_type, effective_from, effective_to, projects(code, name)')
+    .eq('user_id', id)
+    .order('effective_from', { ascending: false });
+  if (praErr) console.error('Lỗi tải phân công theo dự án:', praErr);
+
+  // ⚠️ Luật "còn hiệu lực" phải khớp openProjectAssignModal và câu truy vấn ở render():
+  //    effective_to TRỐNG *HOẶC* >= hôm nay. Chỉ lọc  is null  sẽ bỏ sót phân công
+  //    có ngày kết thúc trong tương lai (vẫn đang có hiệu lực).
+  const homNay = new Date().toISOString().slice(0, 10);
+  const praConHieuLuc = (a) => !a.effective_to || a.effective_to >= homNay;
+  const praAll = myProjRoles || [];
+  const praDangGiu = praAll.filter(praConHieuLuc);
+  const dmy = (d) => (d ? new Date(d).toLocaleDateString('vi-VN') : '—');
+
+  // CHT/GĐDA/QS chỉ có hiệu lực khi gắn với DỰ ÁN. Giữ vai trò ở cấp hệ thống mà
+  // không được gán dự án nào thì hồ sơ sẽ bỏ qua đúng bước duyệt đó — lỗi âm thầm,
+  // không ai thấy. Cảnh báo ngay tại đây cho người khai báo biết mà gán.
+  const VAI_TRO_THEO_DU_AN = ['CHT', 'GDDA', 'QS'];
+  const thieuGanDuAn = [...new Set((myRoles || []).map((r) => r.role_type))].filter(
+    (r) => VAI_TRO_THEO_DU_AN.includes(r) && !praDangGiu.some((a) => a.role_type === r),
+  );
 
   const box = modal.querySelector('.panel-box');
   box.innerHTML = `
@@ -1526,6 +1552,31 @@ async function openUserDetail(id, currentUser, onClose) {
           <button class="btn btn-sm btn-secondary" id="btnAddRole">+ Thêm</button>
         </div>
       </div>
+
+      <div class="card-title" style="font-size:12px;text-transform:uppercase;color:var(--gray5);margin-top:18px">
+        Phân công theo dự án${praDangGiu.length ? ` <span style="text-transform:none;font-weight:400;color:var(--gray4)">— đang giữ ${praDangGiu.length} vị trí</span>` : ''}
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        ${praAll.length ? `
+        <table><thead><tr><th>Dự án</th><th>Vị trí</th><th>Từ ngày</th><th>Trạng thái</th></tr></thead><tbody>
+          ${praAll
+            .map((a) => {
+              const con = praConHieuLuc(a);
+              return `<tr${con ? '' : ' style="opacity:.5"'}>
+                <td class="mono">${esc(a.projects?.code || '—')}</td>
+                <td>${esc(roleText(a.role_type))}</td>
+                <td class="mono" style="white-space:nowrap">${dmy(a.effective_from)}</td>
+                <td><span class="badge ${con ? 'done' : 'idle'}">${con ? 'Đang giữ' : 'Kết thúc ' + dmy(a.effective_to)}</span></td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody></table>` : `<div class="empty-note" style="padding:18px">Chưa được phân công vào dự án nào.</div>`}
+      </div>
+      ${thieuGanDuAn.length ? `<div style="font-size:12px;background:#FEE2E2;color:#991B1B;padding:9px 12px;border-radius:7px;margin-top:10px;line-height:1.55">
+        ⚠️ Đang giữ vai trò ${thieuGanDuAn.map((r) => `<b>${esc(roleText(r))}</b>`).join(', ')} ở cấp hệ thống nhưng <b>chưa được gán dự án nào</b>.
+        Mấy vai trò này chỉ có hiệu lực khi gắn với dự án — hồ sơ sẽ tự bỏ qua bước duyệt tương ứng mà không báo lỗi.
+        Gán tại tab <b>Khai báo</b> → bấm vào dòng dự án.
+      </div>` : ''}
 
     </div>`;
 
