@@ -289,6 +289,13 @@ export async function exportListExcel(opts, onError) {
         const v = c.key === '__stt' ? idx + 1 : row[c.key];
         cell.value = v === '' || v == null ? null : c.num ? Number(v) : v;
         cell.font = { name: 'Arial', size: 10 };
+        // Cột đường dẫn: khai  { key:'link', link:true, linkText:'Mở bill' }  thì ô
+        // thành link bấm được, hiện chữ ngắn thay vì dán nguyên URL dài loằng ngoằng.
+        // Giá trị truyền vào vẫn là URL đầy đủ — người nhận copy ra vẫn lấy được link.
+        if (c.link && v) {
+          cell.value = { text: c.linkText || 'Mở hồ sơ', hyperlink: String(v) };
+          cell.font = { name: 'Arial', size: 10, underline: true, color: { argb: 'FF0563C1' } };
+        }
         cell.border = thinBorder();
         cell.alignment = {
           vertical: 'middle',
