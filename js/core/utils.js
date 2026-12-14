@@ -50,6 +50,25 @@ export function statusBadge(status) {
   return `<span class="badge idle">${status}</span>`;
 }
 
+// Nhãn tiếng Việt của trạng thái ở dạng CHỮ THUẦN — dùng cho file xuất ra
+// (Excel/CSV) nơi không nhét được thẻ HTML như statusBadge.
+// ⚠️ Để CHUNG một chỗ cho mọi màn hình. Mỗi màn tự chép một bảng riêng là kiểu
+// gì cũng có ngày lệch nhau, cùng một hồ sơ mà hai file xuất ra ghi hai trạng
+// thái khác nhau thì không ai tin số nữa.
+// Hợp đồng dùng 'active' (đã ký, đang chạy), bill dùng 'paid' (đã thanh toán)
+// — nên một bảng phủ được cả hai. Mã lạ thì trả về nguyên mã, đừng nuốt mất.
+const STATUS_TEXT = {
+  draft: 'Nháp',
+  pending: 'Đang duyệt',
+  approved: 'Đã duyệt',
+  active: 'Đang hiệu lực',
+  paid: 'Đã thanh toán',
+  closed: 'Đã đóng',
+  rejected: 'Từ chối',
+  cancelled: 'Đã hủy',
+};
+export const statusText = (status) => STATUS_TEXT[status] || String(status ?? '');
+
 // ============================================================
 // Ô NHẬP TIỀN CÓ DẤU CHẤM NGĂN CÁCH (VD gõ 250000000 -> tự hiện 250.000.000)
 // Cách dùng: đặt input type="text" class="form-input money-input", rồi gọi
