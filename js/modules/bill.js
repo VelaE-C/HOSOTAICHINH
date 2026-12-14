@@ -12,9 +12,23 @@ import { loadApprovalState, railHtml, timelineHtml, wireTimelineAttachments, act
 import { renderAttachments, renderFilePicker, uploadStagedFiles } from '../core/attachments.js';
 import { flowPreviewHtml } from '../core/stepPreview.js';
 import { makeSorter } from '../core/tableSort.js';
+import { exportListExcel } from './bctcExport.js'; // hàm xuất Excel dùng chung — cùng bộ màu/font với file BCTC
 
 let VIEW_PROJECT = 'ALL';
 let VIEW_PAGE = 1;
+
+// Nhãn tiếng Việt của trạng thái, dùng cho file Excel (trên màn hình là badge HTML
+// nên không tái dùng statusBadge được). Mã lạ thì ghi nguyên mã, đừng nuốt mất.
+const BILL_STATUS_TEXT = {
+  draft: 'Nháp',
+  pending: 'Đang duyệt',
+  approved: 'Đã duyệt',
+  active: 'Đang hiệu lực',
+  paid: 'Đã thanh toán',
+  closed: 'Đã đóng',
+  rejected: 'Từ chối',
+  cancelled: 'Đã hủy',
+};
 
 export function calcBill(b, contract) {
   const vatRate = (b.vat_rate ?? contract?.vat_rate ?? 8) / 100;
@@ -312,7 +326,10 @@ export async function render(container, user) {
         </select>
         <input type="text" class="form-input" id="partnerFilter" placeholder="🔎 Lọc theo tên Đối tác/NCC..." style="${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : 'min-width:220px'}">
       </div>
-      <button class="btn btn-primary" id="btnNew" style="${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : ''}">+ Trình bill thanh toán</button>
+      <div style="display:flex;gap:8px;${IS_MOBILE ? 'flex-direction:column' : ''}">
+        <button class="btn btn-secondary" id="btnExport" style="${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : 'white-space:nowrap'}" title="Xuất ra Excel đúng danh sách đang thấy (theo bộ lọc và thứ tự đang sắp)">📊 Xuất Excel</button>
+        <button class="btn btn-primary" id="btnNew" style="${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : ''}">+ Trình bill thanh toán</button>
+      </div>
     </div>
     <div class="card" style="padding:0;overflow:hidden">
       <div style="overflow-x:auto"><table><thead><tr>${IS_MOBILE ? '<th>Dự án</th><th>Đối tác</th><th>Giá trị thanh toán</th>' : '<th>Dự án</th><th>Đối tác</th><th>Đợt bill</th><th>Giá trị Hợp đồng</th><th>Tổng sản lượng</th><th>Đề nghị đợt này</th><th>Trạng thái</th><th>Người duyệt</th>'}</tr></thead><tbody id="billTbody"></tbody></table></div>
@@ -379,6 +396,77 @@ export async function render(container, user) {
     render(container, user);
   });
   container.querySelector('#btnNew').addEventListener('click', () => openCreateModal(user, () => render(container, user)));
+
+  // ---- Xuất Excel ---------------------------------------------------------
+  // Xuất ĐÚNG cái đang thấy: đã qua bộ lọc Dự án + Đối tác, và theo đúng thứ tự
+  // cột đang sắp. Không cắt theo trang — xuất là để đối chiếu cả danh sách.
+  // Phân quyền không cần xử lý gì thêm: biến  bills  vốn đã do database lọc sẵn
+  // theo người đăng nhập (RLS), ai xem được gì thì xuất đúng chừng đó.
+  container.querySelector('#btnExport').addEventListener('click', async (e) => {
+    const list = sorter.apply(currentList);
+    if (!list.length) return toast('Không có bill nào để xuất', 'error');
+    const btn = e.currentTarget;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang tạo…';
+
+    const proj = (projects || []).find((p) => p.id === VIEW_PROJECT);
+    const locLoc = VIEW_PROJECT === 'ALL' ? '' : ` — dự án ${proj?.code || ''}`;
+    const nhaCC = container.querySelector('#partnerFilter')?.value.trim();
+    // Link bằng chứng: app đã hỗ trợ sẵn đường dẫn dạng  #bill/<id>  (xem
+    // openDeepLinkIfAny trong core/shell.js) nên dán vào trình duyệt là mở đúng
+    // bill đó. Lấy origin+pathname thay vì ghi cứng tên miền để file xuất từ
+    // đâu thì link trỏ về đúng đó.
+    const base = `${location.origin}${location.pathname}`;
+
+    await exportListExcel(
+      {
+        subtitle: `DANH SÁCH BILL THANH TOÁN${locLoc.toUpperCase()}`,
+        note: `Tổng cộng: ${list.length} bill${VIEW_PROJECT !== 'ALL' ? ` · Lọc dự án: ${proj?.code || ''}` : ' · Tất cả dự án'}${nhaCC ? ` · Lọc đối tác: "${nhaCC}"` : ''} · Người xuất: ${user?.full_name || user?.email || ''}`,
+        sheetName: 'Bill thanh toan',
+        fileBase: `Danh_sach_bill${VIEW_PROJECT === 'ALL' ? '' : '_' + (proj?.code || '')}_${new Date().toISOString().slice(0, 10)}`,
+        columns: [
+          { key: 'duAn', header: 'DỰ ÁN', width: 22 },
+          { key: 'doiTac', header: 'ĐỐI TÁC', width: 52 },
+          { key: 'dot', header: 'ĐỢT BILL', width: 12, center: true },
+          { key: 'gtHopDong', header: 'GIÁ TRỊ HỢP ĐỒNG', width: 22, num: true },
+          { key: 'sanLuong', header: 'TỔNG SẢN LƯỢNG', width: 22, num: true },
+          { key: 'deNghi', header: 'ĐỀ NGHỊ ĐỢT NÀY', width: 22, num: true },
+          { key: 'pct', header: '% HOÀN THÀNH', width: 14, center: true },
+          { key: 'trangThai', header: 'TRẠNG THÁI', width: 18, center: true },
+          { key: 'nguoiDuyet', header: 'NGƯỜI DUYỆT', width: 34 },
+          { key: 'tre', header: 'TRỄ HẠN', width: 12, center: true },
+          { key: 'soHoSo', header: 'SỐ HỒ SƠ', width: 40 },
+          { key: 'link', header: 'LINK BILL (BẰNG CHỨNG)', width: 20, center: true, link: true, linkText: 'Mở bill' },
+        ],
+        rows: list.map((b) => {
+          const { C, K } = calcBill(b);
+          const pct = C > 0 ? Math.round((Number(b.val_d) / C) * 100) : null;
+          const approvers = approversByBill?.[b.id];
+          return {
+            duAn: b.projects?.code || '—',
+            // Bill chốt số dư nhập tay — đánh dấu ngay trong file, đọc số đỡ nhầm
+            doiTac: (b.partners?.name || '—') + (isChotBill(b) ? ' [Số nhập tay]' : ''),
+            dot: `Đợt ${b.period_no}`,
+            gtHopDong: C,
+            sanLuong: Number(b.val_d || 0),
+            deNghi: K,
+            pct: pct == null ? '—' : pct + '%',
+            trangThai: BILL_STATUS_TEXT[b.status] || b.status,
+            nguoiDuyet: approvers && approvers.length ? approvers.join(', ') : '—',
+            tre: isBillOverdue?.(b) ? '⚠️ Trễ' : '',
+            soHoSo: b.doc_number || '',
+            link: `${base}#bill/${b.id}`,
+          };
+        }),
+      },
+      (msg) => toast('Lỗi xuất Excel: ' + msg, 'error'),
+    );
+
+    btn.disabled = false;
+    btn.textContent = label;
+  });
+
   draw();
 }
 
