@@ -3,7 +3,7 @@
 // Công thức: C=A+B | E=-10%×D | G = F==0 ? 0 : -F×(D/(0.8×A)) | H=D+E+F+G | J=H+I
 // ============================================================
 import { supabase } from '../core/config.js';
-import { fmt, toast, loading, statusBadge, budgetColor, wireMoneyInputs, parseMoneyInput, formatMoneyInput, pushModalHistory, popModalHistory, searchSelectHtml, initSearchSelect, setSearchSelectValue, normalizeSearchText, paginationHtml, wirePagination, PAGE_SIZE, IS_MOBILE } from '../core/utils.js';
+import { fmt, toast, loading, statusBadge, budgetColor, wireMoneyInputs, parseMoneyInput, formatMoneyInput, pushModalHistory, popModalHistory, searchSelectHtml, initSearchSelect, setSearchSelectValue, normalizeSearchText, paginationHtml, wirePagination, PAGE_SIZE, IS_MOBILE, statusText } from '../core/utils.js';
 
 // Đối tác dùng chung cho ô gõ-tìm ở cả 2 form (Tạo mới / Sửa)
 const partnerLabelFn = (p) => p.name;
@@ -16,19 +16,6 @@ import { exportListExcel } from './bctcExport.js'; // hàm xuất Excel dùng ch
 
 let VIEW_PROJECT = 'ALL';
 let VIEW_PAGE = 1;
-
-// Nhãn tiếng Việt của trạng thái, dùng cho file Excel (trên màn hình là badge HTML
-// nên không tái dùng statusBadge được). Mã lạ thì ghi nguyên mã, đừng nuốt mất.
-const BILL_STATUS_TEXT = {
-  draft: 'Nháp',
-  pending: 'Đang duyệt',
-  approved: 'Đã duyệt',
-  active: 'Đang hiệu lực',
-  paid: 'Đã thanh toán',
-  closed: 'Đã đóng',
-  rejected: 'Từ chối',
-  cancelled: 'Đã hủy',
-};
 
 export function calcBill(b, contract) {
   const vatRate = (b.vat_rate ?? contract?.vat_rate ?? 8) / 100;
@@ -452,7 +439,7 @@ export async function render(container, user) {
             sanLuong: Number(b.val_d || 0),
             deNghi: K,
             pct: pct == null ? '—' : pct + '%',
-            trangThai: BILL_STATUS_TEXT[b.status] || b.status,
+            trangThai: statusText(b.status),
             nguoiDuyet: approvers && approvers.length ? approvers.join(', ') : '—',
             tre: isBillOverdue?.(b) ? '⚠️ Trễ' : '',
             soHoSo: b.doc_number || '',
