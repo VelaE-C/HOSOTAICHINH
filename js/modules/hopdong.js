@@ -2,10 +2,11 @@
 // hopdong.js — Module Hợp đồng đầu vào (NTP/NCC)
 // ============================================================
 import { supabase } from '../core/config.js';
-import { fmt, toast, loading, statusBadge, wireMoneyInputs, parseMoneyInput, formatMoneyInput, pushModalHistory, popModalHistory, normalizeSearchText, paginationHtml, wirePagination, PAGE_SIZE, IS_MOBILE, searchSelectHtml, initSearchSelect, setSearchSelectValue } from '../core/utils.js';
+import { fmt, toast, loading, statusBadge, wireMoneyInputs, parseMoneyInput, formatMoneyInput, pushModalHistory, popModalHistory, normalizeSearchText, paginationHtml, wirePagination, PAGE_SIZE, IS_MOBILE, searchSelectHtml, initSearchSelect, setSearchSelectValue, statusText } from '../core/utils.js';
 import { loadApprovalState, railHtml, timelineHtml, wireTimelineAttachments, actionFooterHtml, wireActions, resolveDefaultTemplates, loadStepPreview } from '../core/approvalUI.js';
 import { renderAttachments, renderFilePicker, uploadStagedFiles } from '../core/attachments.js';
 import { makeSorter } from '../core/tableSort.js';
+import { exportListExcel } from './bctcExport.js'; // hàm xuất Excel dùng chung — cùng bộ màu/font với file BCTC
 
 let VIEW_PROJECT = 'ALL';
 let VIEW_PAGE = 1;
@@ -97,7 +98,10 @@ export async function render(container, user) {
         </select>
         <input type="text" class="form-input" id="partnerFilter" placeholder="🔎 Lọc theo Đối tác/NCC hoặc nội dung hợp đồng..." style="${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : 'min-width:300px'}">
       </div>
-      <button class="btn btn-primary" id="btnNew" style="${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : ''}">+ Trình hợp đồng mới</button>
+      <div style="display:flex;gap:8px;${IS_MOBILE ? 'flex-direction:column' : ''}">
+        <button class="btn btn-secondary" id="btnExport" style="${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : 'white-space:nowrap'}" title="Xuất ra Excel đúng danh sách đang thấy (theo bộ lọc và thứ tự đang sắp)">📊 Xuất Excel</button>
+        <button class="btn btn-primary" id="btnNew" style="${IS_MOBILE ? 'width:100%;max-width:100%;box-sizing:border-box' : ''}">+ Trình hợp đồng mới</button>
+      </div>
     </div>
     <div class="card" style="padding:0;overflow:hidden">
       <div style="overflow-x:auto"><table><thead><tr>${IS_MOBILE ? '<th>Dự án</th><th>Đối tác / Nội dung</th><th>Giá trị</th>' : '<th>Dự án</th><th>Số hồ sơ</th><th>Đối tác</th><th>Nội dung</th><th>Loại</th><th>Giá trị</th><th>Trạng thái</th><th>Người duyệt</th>'}</tr></thead><tbody id="contractTbody"></tbody></table></div>
@@ -166,6 +170,68 @@ export async function render(container, user) {
     render(container, user);
   });
   container.querySelector('#btnNew').addEventListener('click', () => openCreateModal(user, () => render(container, user)));
+
+  // ---- Xuất Excel ---------------------------------------------------------
+  // Xuất ĐÚNG cái đang thấy: đã qua bộ lọc Dự án + ô tìm (tên đối tác hoặc nội
+  // dung), và theo đúng thứ tự cột đang sắp. Không cắt theo trang — xuất là để
+  // đối chiếu cả danh sách.
+  // Phân quyền không cần xử lý gì thêm: biến  contracts  vốn đã do database lọc
+  // sẵn theo người đăng nhập (RLS), ai xem được gì thì xuất đúng chừng đó.
+  container.querySelector('#btnExport').addEventListener('click', async (e) => {
+    const list = sorter.apply(currentList);
+    if (!list.length) return toast('Không có hợp đồng nào để xuất', 'error');
+    const btn = e.currentTarget;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang tạo…';
+
+    const proj = (projects || []).find((p) => p.id === VIEW_PROJECT);
+    const locDA = VIEW_PROJECT === 'ALL' ? '' : ` — DỰ ÁN ${proj?.code || ''}`;
+    const tuKhoa = container.querySelector('#partnerFilter')?.value.trim();
+    // Link bằng chứng: app đã hỗ trợ sẵn đường dẫn dạng  #hopdong/<id>  (xem
+    // openDeepLinkIfAny trong core/shell.js) nên dán vào trình duyệt là mở đúng
+    // hợp đồng đó. Lấy origin+pathname thay vì ghi cứng tên miền để file xuất
+    // từ đâu thì link trỏ về đúng đó.
+    const base = `${location.origin}${location.pathname}`;
+
+    await exportListExcel(
+      {
+        subtitle: `DANH SÁCH HỢP ĐỒNG${locDA}`,
+        note: `Tổng cộng: ${list.length} hợp đồng${VIEW_PROJECT !== 'ALL' ? ` · Lọc dự án: ${proj?.code || ''}` : ' · Tất cả dự án'}${tuKhoa ? ` · Lọc: "${tuKhoa}"` : ''} · Người xuất: ${user?.full_name || user?.email || ''}`,
+        sheetName: 'Hop dong',
+        fileBase: `Danh_sach_hop_dong${VIEW_PROJECT === 'ALL' ? '' : '_' + (proj?.code || '')}_${new Date().toISOString().slice(0, 10)}`,
+        columns: [
+          { key: 'duAn', header: 'DỰ ÁN', width: 22 },
+          { key: 'soHoSo', header: 'SỐ HỒ SƠ', width: 42 },
+          { key: 'doiTac', header: 'ĐỐI TÁC', width: 52 },
+          { key: 'noiDung', header: 'NỘI DUNG', width: 56 },
+          { key: 'loai', header: 'LOẠI', width: 26 },
+          { key: 'giaTri', header: 'GIÁ TRỊ', width: 22, num: true },
+          { key: 'trangThai', header: 'TRẠNG THÁI', width: 18, center: true },
+          { key: 'nguoiDuyet', header: 'NGƯỜI DUYỆT', width: 34 },
+          { key: 'link', header: 'LINK HỢP ĐỒNG (BẰNG CHỨNG)', width: 22, center: true, link: true, linkText: 'Mở hợp đồng' },
+        ],
+        rows: list.map((c) => ({
+          duAn: c.projects?.code || '—',
+          soHoSo: c.doc_number || '',
+          doiTac: c.partners?.name || '—',
+          // Trên bảng nội dung bị cắt cho vừa cột, nhưng file Excel ghi ĐỦ —
+          // xuất ra là để đối chiếu, cắt bớt ở đây là làm hỏng chính việc đó.
+          noiDung: c.scope_summary || '',
+          loai: c.contract_type || '',
+          giaTri: Number(c.value || 0),
+          trangThai: statusText(c.status),
+          nguoiDuyet: (approversByDoc?.[c.id] || []).join(', ') || '—',
+          link: `${base}#hopdong/${c.id}`,
+        })),
+      },
+      (msg) => toast('Lỗi xuất Excel: ' + msg, 'error'),
+    );
+
+    btn.disabled = false;
+    btn.textContent = label;
+  });
+
   draw();
 }
 
