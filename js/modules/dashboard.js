@@ -295,9 +295,18 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
       //   thì đợt đầu tiên còn lại của dự án sẽ bị tính nguyên cả phần lũy kế của
       //   các đợt đã bị loại — số phồng lên. Chuỗi không bao giờ nằm vắt qua 2 dự án
       //   nên lọc trước là an toàn.
+      // ⚠️ 'ALL' KHÔNG CÓ NGHĨA LÀ TOÀN CÔNG TY. Với người chỉ được giao vài dự
+      //   án (CHT/GĐDA/QS/QLCP&HĐ chuyên viên), 'ALL' = toàn bộ dự án HỌ ĐƯỢC
+      //   XEM, đúng bằng danh sách ở ba thẻ đầu trang và khối theo dự án. Bản cũ
+      //   lấy sạch mọi dự án ở nhánh 'ALL' nên đường lũy kế doanh thu vọt lên
+      //   mức toàn công ty trong khi phần còn lại của trang chỉ hiện 2 dự án —
+      //   hai con số trên cùng một màn hình đá nhau (phát hiện 17/12/2026).
+  const duocXemDuAn = (pid) => !isSiteLimited || myProjectIds.has(pid);
+  const trongPhamVi = (pid, duAn) => (duAn === 'ALL' ? duocXemDuAn(pid) : pid === duAn);
+
   function cpTheoThangCua(duAn) {
     const chuoiBill = {};
-    validBills.filter((b) => duAn === 'ALL' || b.project_id === duAn).forEach((b) => {
+    validBills.filter((b) => trongPhamVi(b.project_id, duAn)).forEach((b) => {
       const k = b.contract_id || `np:${b.project_id}|${b.partner_id}`;
       (chuoiBill[k] ||= []).push(b);
     });
@@ -317,7 +326,7 @@ Chênh lệch: ${r.chenhLech >= 0 ? '+' : '−'}${fmt(Math.abs(r.chenhLech))} đ
   }
   function dtTheoThangCua(duAn) {
     const ra = {};
-    (claims || []).filter((r) => duAn === 'ALL' || r.project_id === duAn).forEach((r) => {
+    (claims || []).filter((r) => trongPhamVi(r.project_id, duAn)).forEach((r) => {
       const k = ymThang(r.period_month);
       if (k) ra[k] = (ra[k] || 0) + Number(r.amount_before_vat || 0);
     });
